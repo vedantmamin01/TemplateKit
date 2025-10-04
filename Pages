@@ -1,0 +1,126 @@
+import React, { useState, useEffect } from "react";
+import { Template } from "@/entities/Template";
+import { Input } from "@/components/ui/input";
+import { Search, Sparkles } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Skeleton } from "@/components/ui/skeleton";
+import TemplateCard from "../components/templates/TemplateCard";
+import CategoryFilter from "../components/templates/CategoryFilter";
+
+export default function Gallery() {
+  const [templates, setTemplates] = useState([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeCategory, setActiveCategory] = useState("all");
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    loadTemplates();
+  }, []);
+
+  const loadTemplates = async () => {
+    setIsLoading(true);
+    const data = await Template.filter({ is_public: true }, "-created_date");
+    setTemplates(data);
+    setIsLoading(false);
+  };
+
+  const handleCopyTemplate = async (template) => {
+    await Template.update(template.id, { uses: (template.uses || 0) + 1 });
+    const newTemplate = {
+      ...template,
+      name: `${template.name} (Copy)`,
+      is_public: false
+    };
+    delete newTemplate.id;
+    await Template.create(newTemplate);
+    loadTemplates();
+  };
+
+  const filteredTemplates = templates.filter(template => {
+    const matchesSearch = template.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                         template.description?.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesCategory = activeCategory === "all" || template.category === activeCategory;
+    return matchesSearch && matchesCategory;
+  });
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-amber-50/30">
+      <div className="max-w-7xl mx-auto p-6 md:p-8">
+        <motion.div 
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-8"
+        >
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-12 h-12 bg-gradient-to-br from-amber-400 to-amber-600 rounded-2xl flex items-center justify-center shadow-lg shadow-amber-200">
+              <Sparkles className="w-6 h-6 text-white" />
+            </div>
+            <div>
+              <h1 className="text-4xl font-bold text-slate-900">Template Gallery</h1>
+              <p className="text-slate-600 mt-1">Discover and use beautiful templates</p>
+            </div>
+          </div>
+        </motion.div>
+
+        <div className="mb-8 space-y-6">
+          <div className="relative">
+            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400" />
+            <Input
+              placeholder="Search templates..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-12 h-14 text-lg border-slate-200 focus:border-amber-400 focus:ring-amber-400 bg-white/80 backdrop-blur-sm shadow-sm"
+            />
+          </div>
+
+          <CategoryFilter 
+            activeCategory={activeCategory}
+            onCategoryChange={setActiveCategory}
+          />
+        </div>
+
+        {isLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {Array(6).fill(0).map((_, i) => (
+              <div key={i} className="space-y-3">
+                <Skeleton className="h-48 rounded-xl" />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <AnimatePresence mode="wait">
+            {filteredTemplates.length > 0 ? (
+              <motion.div 
+                key="templates"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+              >
+                {filteredTemplates.map((template) => (
+                  <TemplateCard 
+                    key={template.id}
+                    template={template}
+                    onCopy={handleCopyTemplate}
+                  />
+                ))}
+              </motion.div>
+            ) : (
+              <motion.div
+                key="empty"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="text-center py-20"
+              >
+                <div className="text-6xl mb-4">🔍</div>
+                <h3 className="text-xl font-semibold text-slate-900 mb-2">No templates found</h3>
+                <p className="text-slate-600">Try adjusting your search or filters</p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        )}
+      </div>
+    </div>
+  );
+}
